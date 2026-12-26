@@ -14,8 +14,8 @@ test("vulnerable fixture triggers the expected rules", async () => {
   const ids = new Set(result.findings.map((f) => f.ruleId));
   for (const expected of [
     "secret-discord-token",
-    "secret-generic",
-    "env-committed",
+    "secret-openai-key",
+    "env-untracked",
     "gitignore-env",
     "discord-selfbot",
     "dynamic-code-eval",
@@ -69,7 +69,7 @@ test("inline ignore directive suppresses a finding", async () => {
     const ev = "ev" + "al";
     await writeFile(
       path.join(dir, "a.js"),
-      `// oss-scanner-ignore-next-line: dynamic-code-eval\nconst x = ${ev}('1+1');\nconst y = ${ev}('2+2');\n`,
+      `// oss-scanner-ignore-next-line: dynamic-code-eval\nconst x = ${ev}(input);\nconst y = ${ev}(other);\n`,
     );
     const result = await scanPath(dir);
     const evals = result.findings.filter((f) => f.ruleId === "dynamic-code-eval");
@@ -109,4 +109,30 @@ test("github url detection", () => {
 
 test("missing path throws a clear error", async () => {
   await assert.rejects(() => scanPath(path.join(fixtures, "does-not-exist")), /مش موجود/);
+});
+
+test("untrusted mode ignores repo config and inline suppressions", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "oss-scanner-test-"));
+  try {
+    // A hostile repo tries to disable the secret rule and suppress it inline.
+    await writeFile(path.join(dir, ".oss-scanner.json"), JSON.stringify({
+      ignore: ["src/**"],
+      disabledRules: ["secret-discord-token", "no-readme", "no-license", "gitignore-env"],
+    }));
+    const { mkdir } = await import("node:fs/promises");
+    await mkdir(path.join(dir, "src"));
+    const fake = ["MTIzNDU2Nzg5MDEyMzQ1Njc4OQ", "Gabcde", "fake".repeat(7) + "12"].join(".");
+    await writeFile(
+      path.join(dir, "src", "bot.js"),
+      `const token = "${fake}"; // oss-scanner-ignore: secret-discord-token\n`,
+    );
+    const trusted = await scanPath(dir);
+    assert.ok(!trusted.findings.some((f) => f.ruleId === "secret-discord-token"));
+    const untrusted = await scanPath(dir, undefined, { untrusted: true });
+    const hit = untrusted.findings.find((f) => f.ruleId === "secret-discord-token");
+    assert.ok(hit, "untrusted scan must still flag the token");
+    assert.ok(!JSON.stringify(untrusted).includes("fakefake"), "secret leaked");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });
