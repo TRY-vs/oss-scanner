@@ -1,1 +1,20 @@
-{"disabledRules":[],"ignore":["test/fixtures/**"]}
+{
+  "ignore": [
+    "test/**"
+  ],
+  "disabledRules": [],
+  "severityOverrides": {},
+  "customSecretPatterns": [],
+  "suppressions": [],
+  "limits": {
+    "maxFiles": 5000,
+    "maxFileBytes": 524288
+  },
+  "report": {
+    "format": "markdown"
+  },
+  "dependencyAudit": {
+    "online": false
+  },
+  "offline": false
+}
