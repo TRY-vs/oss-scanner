@@ -1,0 +1,34 @@
+name: OSS Scanner
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+env:
+  # Change to critical/high/medium/low/none to tune when CI fails.
+  FAIL_ON: high
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Build OSS Scanner
+        run: |
+          npm ci --ignore-scripts
+          npm run build
+      - name: Scan this repository
+        run: |
+          node dist/cli.js scan . --format markdown --output oss-scanner-report.md --fail-on "$FAIL_ON" || code=$?
+          node dist/cli.js scan . --format json --output oss-scanner-report.json --fail-on none
+          exit ${code:-0}
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: oss-scanner-reports
+          path: |
+            oss-scanner-report.md
+            oss-scanner-report.json
